@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="es" translate="no">
+<head>
+<meta charset="UTF-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Turnos del Consultorio</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; }
+  [hidden] { display: none !important; }
+  body { background-color: #0f172a; color: #f8fafc; padding: 14px; max-width: 900px; margin: 0 auto; }
+  header {
+    background-color: #1e293b; border: 1px solid #334155; border-radius: 18px;
+    padding: 18px; margin-bottom: 16px; text-align: center;
+  }
+  header h1 { font-size: 1.2rem; color: #38bdf8; }
+  header p { color: #94a3b8; font-size: 0.85rem; margin-top: 4px; }
+  .barra { display: flex; justify-content: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .card {
+    background-color: #1e293b; border: 1px solid #334155; border-radius: 18px;
+    padding: 18px; margin-bottom: 16px;
+  }
+  .card h2 { font-size: 1.05rem; margin-bottom: 12px; color: #e2e8f0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+  label { display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 5px; font-weight: bold; }
+  input, select {
+    width: 100%; padding: 13px; border-radius: 12px; border: 1px solid #475569;
+    background-color: #0f172a; color: #f8fafc; font-size: 1rem;
+  }
+  select option { background-color: #1e293b; color: #f8fafc; }
+  .add-row { display: flex; gap: 8px; margin-top: 8px; }
+  .btn {
+    padding: 14px 18px; border-radius: 14px; border: none; font-size: 1rem;
+    font-weight: bold; cursor: pointer; text-align: center;
+  }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background-color: #3b82f6; color: #ffffff; width: 100%; font-size: 1.05rem; }
+  .btn-add { background-color: #0ea5e9; color: #0f172a; padding: 12px 14px; border-radius: 12px; font-size: 0.9rem; white-space: nowrap; }
+  .btn-sm { padding: 9px 12px; border-radius: 10px; font-size: 0.85rem; background-color: #0f172a; color: #ffffff; border: 1px solid #475569; }
+  .btn-excel { background-color: #059669; color: #ffffff; }
+  .btn-danger { background-color: #ef4444; color: #ffffff; padding: 9px 12px; border-radius: 10px; font-size: 0.85rem; }
+  .btn-ok { background-color: #10b981; color: #022c22; }
+  .error { color: #fca5a5; font-size: 0.9rem; margin-top: 10px; min-height: 1em; }
+
+  .campos-fecha-hora { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .campo-btn {
+    width: 100%; padding: 13px; border-radius: 12px; border: 1px solid #475569;
+    background-color: #0f172a; color: #f8fafc; font-size: 1rem; text-align: left; cursor: pointer;
+  }
+  .campo-btn:hover { border-color: #38bdf8; }
+
+  .modal-overlay {
+    position: fixed; inset: 0; background-color: rgba(2, 6, 23, 0.7);
+    display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+  }
+  .modal-panel {
+    background-color: #1e293b; border: 1px solid #334155; border-radius: 18px;
+    padding: 18px; width: 100%; max-width: 380px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .modal-head strong { font-size: 1.1rem; color: #e2e8f0; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+  .modal-foot .btn { padding: 12px 18px; }
+  .cal-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .cal-day-name { text-align: center; font-size: 0.9rem; color: #94a3b8; font-weight: bold; padding-bottom: 4px; }
+  .day-btn {
+    padding: 14px 4px; border-radius: 12px; border: 1px solid #10b981;
+    background-color: #064e3b; color: #ecfdf5; cursor: pointer; text-align: center; font-weight: bold; font-size: 1.05rem;
+  }
+  .day-btn.full { background-color: #7f1d1d; border-color: #ef4444; color: #fecaca; cursor: not-allowed; }
+  .day-btn.selected { outline: 3px solid #38bdf8; background-color: #0284c7; color: #ffffff; }
+  .day-btn small { display: block; font-size: 0.7rem; font-weight: normal; margin-top: 2px; }
+  .day-empty { background: transparent; border: none; }
+  .hora-tmp { font-size: 1.8rem; font-weight: bold; color: #38bdf8; }
+  .etiqueta-reloj { font-size: 0.8rem; color: #94a3b8; margin: 12px 0 6px; font-weight: bold; }
+  .reloj-hora-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .reloj-min-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .reloj-btn {
+    padding: 14px 4px; border-radius: 12px; border: 1px solid #475569; background-color: #0f172a;
+    color: #e2e8f0; font-size: 1.05rem; font-weight: bold; cursor: pointer;
+  }
+  .reloj-btn.selected { background-color: #10b981; border-color: #10b981; color: #022c22; }
+  .reloj-btn:disabled {
+    background-color: #7f1d1d; border-color: #ef4444; color: #fecaca;
+    text-decoration: line-through; cursor: not-allowed;
+  }
+
+  .preview-box {
+    background-color: #dcfce7; color: #064e3b; border: 2px solid #86efac;
+    border-radius: 16px; padding: 16px; margin-top: 14px; line-height: 1.6;
+  }
+  .preview-box h3 { font-size: 1rem; margin-bottom: 8px; border-bottom: 1px solid #86efac; padding-bottom: 6px; }
+  .preview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px 14px; font-size: 0.95rem; }
+
+  .patient-item {
+    background-color: #0f172a; border: 1px solid #334155; border-radius: 14px;
+    padding: 12px; margin-bottom: 10px; display: flex; flex-wrap: wrap;
+    justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .patient-info strong { font-size: 1rem; color: #38bdf8; }
+  .patient-info p { font-size: 0.85rem; color: #94a3b8; margin-top: 4px; }
+</style>
+</head>
+<body class="notranslate">
+
+<header>
+  <h1>Turnos del Consultorio</h1>
+  <p>Agenda compartida por especialidad, médico y ubicación</p>
+  <div id="barra-app" class="barra" hidden>
+    <button type="button" id="btn-actualizar" class="btn btn-sm">🔄 Actualizar</button>
+    <button type="button" id="btn-salir" class="btn btn-sm">Cerrar sesión</button>
+  </div>
+</header>
+
+<!-- ========== PANTALLA DE LOGIN ========== -->
+<div id="pantalla-login" class="card" hidden>
+  <h2>Ingresar</h2>
+  <div class="grid">
+    <div>
+      <label for="login-email">Email</label>
+      <input type="email" id="login-email" autocomplete="username">
+    </div>
+    <div>
+      <label for="login-pass">Contraseña</label>
+      <input type="password" id="login-pass" autocomplete="current-password">
+    </div>
+  </div>
+  <div style="margin-top:14px;">
+    <button type="button" id="btn-entrar" class="btn btn-primary">Entrar</button>
+  </div>
+  <p id="login-error" class="error"></p>
+</div>
+
+<!-- ========== APLICACIÓN ========== -->
+<div id="pantalla-app" hidden>
+
+<div class="card">
+  <h2>1. Datos del Paciente</h2>
+  <div class="grid">
+    <div>
+      <label for="nombre">Apellido y Nombre</label>
+      <input type="text" id="nombre" placeholder="Ej: Pérez, Juan">
+    </div>
+    <div>
+      <label for="edad">Edad</label>
+      <input type="number" id="edad" min="0" max="120">
+    </div>
+    <div>
+      <label for="sexo">Sexo</label>
+      <select id="sexo">
+        <option value="">Seleccionar...</option>
+        <option value="Femenino">Femenino</option>
+        <option value="Masculino">Masculino</option>
+        <option value="Otro">Otro</option>
+      </select>
+    </div>
+    <div>
+      <label for="dni">DNI</label>
+      <input type="text" id="dni" inputmode="numeric">
+    </div>
+    <div>
+      <label for="telefono">Teléfono</label>
+      <input type="tel" id="telefono">
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>2. Consultorio (Especialidad · Médico · Ubicación)</h2>
+  <div class="grid">
+    <div>
+      <label for="especialidad">Especialidad</label>
+      <select id="especialidad"></select>
+      <div class="add-row">
+        <input type="text" id="nueva-especialidad" placeholder="Nueva especialidad...">
+        <button type="button" id="btn-add-esp" class="btn btn-add">+ Agregar</button>
+      </div>
+    </div>
+    <div>
+      <label for="medico">Médico</label>
+      <select id="medico"></select>
+      <div class="add-row">
+        <input type="text" id="nuevo-medico" placeholder="Nuevo médico...">
+        <button type="button" id="btn-add-med" class="btn btn-add">+ Agregar</button>
+      </div>
+    </div>
+    <div>
+      <label for="ubicacion">Ubicación</label>
+      <select id="ubicacion"></select>
+      <div class="add-row">
+        <input type="text" id="nueva-ubicacion" placeholder="Nueva ubicación...">
+        <button type="button" id="btn-add-ubi" class="btn btn-add">+ Agregar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>3. Día y Horario del Turno (Máx. 20 turnos/día por consultorio · Cada 30 min)</h2>
+  <div class="campos-fecha-hora">
+    <div>
+      <label>Fecha</label>
+      <button type="button" id="btn-fecha" class="campo-btn">📅 <span id="txt-fecha">—</span></button>
+    </div>
+    <div>
+      <label>Hora</label>
+      <button type="button" id="btn-hora" class="campo-btn">🕐 <span id="txt-hora">Elegir hora</span></button>
+    </div>
+  </div>
+
+  <div class="preview-box">
+    <h3>📋 Vista Previa Completa del Turno</h3>
+    <div class="preview-grid">
+      <div><strong>Paciente:</strong> <span id="vp-nombre">—</span></div>
+      <div><strong>Edad / Sexo:</strong> <span id="vp-edad-sexo">— · —</span></div>
+      <div><strong>DNI:</strong> <span id="vp-dni">—</span></div>
+      <div><strong>Teléfono:</strong> <span id="vp-tel">—</span></div>
+      <div><strong>Especialidad:</strong> <span id="vp-esp">—</span></div>
+      <div><strong>Profesional:</strong> <span id="vp-med">—</span></div>
+      <div><strong>Ubicación:</strong> <span id="vp-ubi">—</span></div>
+      <div><strong>Día y Hora:</strong> <span id="vp-fecha-hora">—</span></div>
+    </div>
+  </div>
+
+  <div style="margin-top:18px;">
+    <button type="button" id="btn-confirmar" class="btn btn-primary">✅ Confirmar y Guardar Turno</button>
+  </div>
+</div>
+
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+    <h2 style="margin:0;">4. Turnos Agendados (<span id="contador-turnos">0</span>)</h2>
+    <button type="button" id="btn-excel" class="btn btn-excel btn-sm">📊 Descargar Excel (.csv)</button>
+  </div>
+  <div id="lista-pacientes">
+    <p style="color:#94a3b8;font-size:0.9rem;">No hay turnos agendados actualmente.</p>
+  </div>
+</div>
+
+</div>
+
+<!-- ========== VENTANA DE CALENDARIO ========== -->
+<div id="modal-cal" class="modal-overlay" hidden>
+  <div class="modal-panel">
+    <div class="modal-head">
+      <button type="button" id="btn-mes-ant" class="btn btn-sm">◀</button>
+      <strong id="mes-titulo"></strong>
+      <button type="button" id="btn-mes-sig" class="btn btn-sm">▶</button>
+    </div>
+    <div class="cal-grid" id="calendario-grid"></div>
+    <div class="modal-foot">
+      <button type="button" id="btn-cerrar-cal" class="btn btn-sm">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== VENTANA DE HORA ========== -->
+<div id="modal-hora" class="modal-overlay" hidden>
+  <div class="modal-panel">
+    <div class="modal-head">
+      <strong>Elegir hora</strong>
+      <span id="hora-tmp" class="hora-tmp">--:--</span>
+    </div>
+    <div class="etiqueta-reloj">Hora</div>
+    <div class="reloj-hora-grid" id="col-horas"></div>
+    <div class="etiqueta-reloj">Minutos</div>
+    <div class="reloj-min-grid" id="col-minutos"></div>
+    <div class="modal-foot">
+      <button type="button" id="btn-cancelar-hora" class="btn btn-sm">Cancelar</button>
+      <button type="button" id="btn-aceptar-hora" class="btn btn-ok">Aceptar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== CONFIGURACIÓN =====
+var SUPABASE_URL = "https://nneluwbygaabofebzxhc.supabase.co";
+var SUPABASE_KEY = "sb_publishable_Cs1wcTBR7Sx3YZDnvxBBUw_hJkagRuf";
+var sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+var MAX_TURNOS = 20;
+var HORARIOS = [
+  "07:00","07:30","08:00","08:30","09:00","09:30","10:00","10:30",
+  "11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30",
+  "15:00","15:30","16:00","16:30","17:00","17:30","18:00","18:30",
+  "19:00","19:30","20:00"
+];
+var MESES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+
+var turnos = [];
+var hoy = new Date();
+var mesVista = hoy.getMonth();
+var anioVista = hoy.getFullYear();
+var fechaSel = primerHabil();
+var horaSel = "";
+var horaTmp = null;
+var minTmp = null;
+
+function $(id) { return document.getElementById(id); }
+
+function isoFecha(anio, mes, dia) {
+  var m = mes + 1;
+  return anio + "-" + (m < 10 ? "0" : "") + m + "-" + (dia < 10 ? "0" : "") + dia;
+}
+
+function primerHabil() {
+  var f = new Date();
+  while (f.getDay() === 0 || f.getDay() === 6) f.setDate(f.getDate() + 1);
+  return isoFecha(f.getFullYear(), f.getMonth(), f.getDate());
+}
+
+// ===== CONSULTORIO =====
+function consultorioActual() {
+  return { especialidad: $("especialidad").value, medico: $("medico").value, ubicacion: $("ubicacion").value };
+}
+
+function consultorioCompleto() {
+  var c = consultorioActual();
+  return !!(c.especialidad && c.medico && c.ubicacion);
+}
+
+function turnosDelConsultorio() {
+  var c = consultorioActual();
+  return turnos.filter(function(t) {
+    return t.especialidad === c.especialidad && t.medico === c.medico && t.ubicacion === c.ubicacion;
+  });
+}
+
+function horaOcupada(h) {
+  var lista = turnosDelConsultorio();
+  for (var i = 0; i < lista.length; i++) {
+    if (lista[i].fecha === fechaSel && lista[i].hora === h) return true;
+  }
+  return false;
+}
+
+function cantidadDelDia(iso) {
+  var lista = turnosDelConsultorio();
+  var n = 0;
+  for (var i = 0; i < lista.length; i++) {
+    if (lista[i].fecha === iso) n++;
+  }
+  return n;
+}
+
+// ===== AUTENTICACIÓN =====
+async function iniciarSesion() {
+  var email = $("login-email").value.trim();
+  var pass = $("login-pass").value;
+  $("login-error").textContent = "";
+  if (!email || !pass) {
+    $("login-error").textContent = "Escribí el email y la contraseña.";
+    return;
+  }
+  var r = await sb.auth.signInWithPassword({ email: email, password: pass });
+  if (r.error) {
+    $("login-error").textContent = "Email o contraseña incorrectos.";
+    return;
+  }
+  $("login-pass").value = "";
+  mostrarApp();
+}
+
+async function cerrarSesion() {
+  await sb.auth.signOut();
+  location.reload();
+}
+
+function mostrarApp() {
+  $("pantalla-login").hidden = true;
+  $("pantalla-app").hidden = false;
+  $("barra-app").hidden = false;
+  cargarTodo();
+}
+
+function mostrarLogin() {
+  $("pantalla-app").hidden = true;
+  $("barra-app").hidden = true;
+  $("pantalla-login").hidden = false;
+}
+
+// ===== CARGA DE DATOS =====
+async function cargarTodo() {
+  await cargarOpciones();
+  await cargarTurnos();
+}
+
+async function cargarOpciones() {
+  var r = await sb.from("opciones_consultorio").select("tipo, valor").order("valor");
+  if (r.error) {
+    alert("No se pudieron cargar las opciones: " + r.error.message);
+    return;
+  }
+  var tipos = ["especialidad", "medico", "ubicacion"];
+  for (var i = 0; i < tipos.length; i++) {
+    var tipo = tipos[i];
+    var sel = $(tipo);
+    var previo = sel.value;
+    sel.innerHTML = "";
+    var vacio = document.createElement("option");
+    vacio.value = "";
+    vacio.textContent = "Seleccionar...";
+    sel.appendChild(vacio);
+    for (var j = 0; j < r.data.length; j++) {
+      if (r.data[j].tipo !== tipo) continue;
+      var opt = document.createElement("option");
+      opt.value = r.data[j].valor;
+      opt.textContent = r.data[j].valor;
+      sel.appendChild(opt);
+    }
+    sel.value = previo;
+  }
+}
+
+async function cargarTurnos() {
+  var r = await sb.from("turnos_consultorio").select("*").order("fecha").order("hora");
+  if (r.error) {
+    alert("No se pudieron cargar los turnos: " + r.error.message);
+    return;
+  }
+  turnos = r.data || [];
+  dibujarCalendario();
+  dibujarPacientes();
+  actualizarVista();
+}
+
+// ===== AGREGAR OPCIONES =====
+async function agregarOpcion(tipo, inputId) {
+  var texto = $(inputId).value.trim();
+  if (!texto) {
+    alert("Escribe el nombre antes de presionar Agregar.");
+    return;
+  }
+  var r = await sb.from("opciones_consultorio").insert({ tipo: tipo, valor: texto });
+  if (r.error && r.error.code !== "23505") {
+    alert("No se pudo agregar: " + r.error.message);
+    return;
+  }
+  $(inputId).value = "";
+  await cargarOpciones();
+  $(tipo).value = texto;
+  horaSel = "";
+  dibujarCalendario();
+  actualizarVista();
+}
+
+// ===== CALENDARIO =====
+function abrirCalendario() {
+  if (!consultorioCompleto()) {
+    alert("Primero elegí especialidad, médico y ubicación.");
+    return;
+  }
+  var p = fechaSel.split("-");
+  mesVista = parseInt(p[1], 10) - 1;
+  anioVista = parseInt(p[0], 10);
+  dibujarCalendario();
+  $("modal-cal").hidden = false;
+}
+
+function dibujarCalendario() {
+  $("mes-titulo").textContent = MESES[mesVista] + " " + anioVista;
+  var grid = $("calendario-grid");
+  grid.innerHTML = "";
+
+  var nombres = ["Lun", "Mar", "Mié", "Jue", "Vie"];
+  for (var c = 0; c < nombres.length; c++) {
+    var cab = document.createElement("div");
+    cab.className = "cal-day-name";
+    cab.textContent = nombres[c];
+    grid.appendChild(cab);
+  }
+
+  var primer = new Date(anioVista, mesVista, 1).getDay();
+  var total = new Date(anioVista, mesVista + 1, 0).getDate();
+  var offset = (primer >= 1 && primer <= 5) ? primer - 1 : 0;
+  for (var k = 0; k < offset; k++) {
+    var vacio = document.createElement("div");
+    vacio.className = "day-empty";
+    grid.appendChild(vacio);
+  }
+
+  for (var d = 1; d <= total; d++) {
+    var dw = new Date(anioVista, mesVista, d).getDay();
+    if (dw === 0 || dw === 6) continue;
+
+    var iso = isoFecha(anioVista, mesVista, d);
+    var cant = cantidadDelDia(iso);
+    var lleno = cant >= MAX_TURNOS;
+
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "day-btn" + (lleno ? " full" : "") + (fechaSel === iso ? " selected" : "");
+    btn.textContent = d;
+    var peq = document.createElement("small");
+    peq.textContent = cant + "/" + MAX_TURNOS;
+    btn.appendChild(peq);
+    btn.setAttribute("data-iso", iso);
+    btn.setAttribute("data-lleno", lleno ? "1" : "0");
+    btn.addEventListener("click", elegirDia);
+    grid.appendChild(btn);
+  }
+}
+
+function elegirDia() {
+  if (this.getAttribute("data-lleno") === "1") {
+    alert("Este consultorio ya tiene los 20 turnos completos ese día.");
+    return;
+  }
+  fechaSel = this.getAttribute("data-iso");
+  horaSel = "";
+  $("modal-cal").hidden = true;
+  actualizarVista();
+}
+
+// ===== SELECTOR DE HORA =====
+function abrirSelectorHora() {
+  if (!consultorioCompleto()) {
+    alert("Primero elegí especialidad, médico y ubicación.");
+    return;
+  }
+  if (horaSel) {
+    horaTmp = horaSel.split(":")[0];
+    minTmp = horaSel.split(":")[1];
+  } else {
+    horaTmp = null;
+    minTmp = null;
+  }
+  dibujarSelectorHora();
+  $("modal-hora").hidden = false;
+}
+
+function dibujarSelectorHora() {
+  var horas = [];
+  for (var i = 0; i < HORARIOS.length; i++) {
+    var hh = HORARIOS[i].slice(0, 2);
+    if (horas.indexOf(hh) === -1) horas.push(hh);
+  }
+
+  var contH = $("col-horas");
+  contH.innerHTML = "";
+  for (var a = 0; a < horas.length; a++) {
+    var hr = horas[a];
+    var bH = document.createElement("button");
+    bH.type = "button";
+    bH.textContent = hr;
+    bH.setAttribute("data-valor", hr);
+    bH.disabled = horaOcupada(hr + ":00") && horaOcupada(hr + ":30");
+    bH.className = "reloj-btn" + (horaTmp === hr ? " selected" : "");
+    bH.addEventListener("click", elegirHoraTmp);
+    contH.appendChild(bH);
+  }
+
+  var contM = $("col-minutos");
+  contM.innerHTML = "";
+  var mins = ["00", "30"];
+  for (var b = 0; b < mins.length; b++) {
+    var mn = mins[b];
+    var bM = document.createElement("button");
+    bM.type = "button";
+    bM.textContent = ":" + mn;
+    bM.setAttribute("data-valor", mn);
+    bM.disabled = !!(horaTmp && horaOcupada(horaTmp + ":" + mn));
+    bM.className = "reloj-btn" + (minTmp === mn ? " selected" : "");
+    bM.addEventListener("click", elegirMinutoTmp);
+    contM.appendChild(bM);
+  }
+
+  $("hora-tmp").textContent = (horaTmp || "--") + ":" + (minTmp || "--");
+  $("btn-aceptar-hora").disabled = !(horaTmp && minTmp);
+}
+
+function elegirHoraTmp() {
+  horaTmp = this.getAttribute("data-valor");
+  if (minTmp && horaOcupada(horaTmp + ":" + minTmp)) minTmp = null;
+  dibujarSelectorHora();
+}
+
+function elegirMinutoTmp() {
+  minTmp = this.getAttribute("data-valor");
+  dibujarSelectorHora();
+}
+
+function aceptarHora() {
+  if (!horaTmp || !minTmp) return;
+  horaSel = horaTmp + ":" + minTmp;
+  $("modal-hora").hidden = true;
+  actualizarVista();
+}
+
+// ===== VISTA PREVIA =====
+function actualizarVista() {
+  var edad = $("edad").value;
+  var sexo = $("sexo").value || "—";
+
+  $("vp-nombre").textContent = $("nombre").value.trim() || "—";
+  $("vp-edad-sexo").textContent = (edad ? edad + " años" : "—") + " · " + sexo;
+  $("vp-dni").textContent = $("dni").value.trim() || "—";
+  $("vp-tel").textContent = $("telefono").value.trim() || "—";
+  $("vp-esp").textContent = $("especialidad").value || "—";
+  $("vp-med").textContent = $("medico").value || "—";
+  $("vp-ubi").textContent = $("ubicacion").value || "—";
+
+  var pf = fechaSel.split("-");
+  $("txt-fecha").textContent = pf[2] + "/" + pf[1] + "/" + pf[0];
+  $("txt-hora").textContent = horaSel || "Elegir hora";
+  $("vp-fecha-hora").textContent = pf[2] + "/" + pf[1] + "/" + pf[0] + (horaSel ? " a las " + horaSel + " hs" : " (falta hora)");
+}
+
+// ===== GUARDAR TURNO =====
+async function confirmarTurno() {
+  var nom = $("nombre").value.trim();
+  var edad = $("edad").value.trim();
+  var sexo = $("sexo").value;
+  var dni = $("dni").value.trim();
+  var tel = $("telefono").value.trim();
+  var c = consultorioActual();
+
+  if (!nom || !dni || !tel || !c.especialidad || !c.medico || !c.ubicacion || !fechaSel || !horaSel) {
+    alert("Completá todos los campos y elegí fecha y hora.");
+    return;
+  }
+  if (horaOcupada(horaSel)) {
+    alert("Ese horario ya está ocupado en este consultorio.");
+    return;
+  }
+  if (cantidadDelDia(fechaSel) >= MAX_TURNOS) {
+    alert("Este consultorio ya tiene los 20 turnos completos ese día.");
+    return;
+  }
+
+  var fila = {
+    fecha: fechaSel, hora: horaSel, nombre: nom, edad: edad, sexo: sexo,
+    dni: dni, telefono: tel, especialidad: c.especialidad, medico: c.medico, ubicacion: c.ubicacion
+  };
+
+  $("btn-confirmar").disabled = true;
+  var r = await sb.from("turnos_consultorio").insert(fila).select().single();
+  $("btn-confirmar").disabled = false;
+
+  if (r.error) {
+    alert("No se pudo guardar el turno: " + r.error.message);
+    return;
+  }
+
+  turnos.push(r.data);
+  $("nombre").value = "";
+  $("edad").value = "";
+  $("dni").value = "";
+  $("telefono").value = "";
+  horaSel = "";
+  dibujarCalendario();
+  dibujarPacientes();
+  actualizarVista();
+}
+
+async function eliminarTurno(id) {
+  if (!confirm("¿Eliminar este turno?")) return;
+  var r = await sb.from("turnos_consultorio").delete().eq("id", id);
+  if (r.error) {
+    alert("No se pudo eliminar: " + r.error.message);
+    return;
+  }
+  turnos = turnos.filter(function(t) { return t.id !== id; });
+  dibujarCalendario();
+  dibujarPacientes();
+}
+
+// ===== LISTA DE TURNOS =====
+function dibujarPacientes() {
+  $("contador-turnos").textContent = turnos.length;
+  var cont = $("lista-pacientes");
+  cont.innerHTML = "";
+
+  if (turnos.length === 0) {
+    var vacio = document.createElement("p");
+    vacio.style.cssText = "color:#94a3b8;font-size:0.9rem;";
+    vacio.textContent = "No hay turnos agendados actualmente.";
+    cont.appendChild(vacio);
+    return;
+  }
+
+  var orden = turnos.slice().sort(function(a, b) {
+    var ka = a.fecha + a.hora;
+    var kb = b.fecha + b.hora;
+    return ka < kb ? -1 : (ka > kb ? 1 : 0);
+  });
+
+  for (var i = 0; i < orden.length; i++) {
+    var t = orden[i];
+    var pf = t.fecha.split("-");
+
+    var item = document.createElement("div");
+    item.className = "patient-item";
+
+    var info = document.createElement("div");
+    info.className = "patient-info";
+    var titulo = document.createElement("strong");
+    titulo.textContent = pf[2] + "/" + pf[1] + "/" + pf[0] + " · " + t.hora + " hs — " + t.nombre;
+    var det = document.createElement("p");
+    det.textContent = t.especialidad + " · " + t.medico + " · " + t.ubicacion +
+      " · DNI " + t.dni + " · Tel " + t.telefono;
+    info.appendChild(titulo);
+    info.appendChild(det);
+
+    var btnDel = document.createElement("button");
+    btnDel.type = "button";
+    btnDel.className = "btn btn-danger";
+    btnDel.textContent = "Eliminar";
+    btnDel.setAttribute("data-id", t.id);
+    btnDel.addEventListener("click", function() { eliminarTurno(this.getAttribute("data-id")); });
+
+    item.appendChild(info);
+    item.appendChild(btnDel);
+    cont.appendChild(item);
+  }
+}
+
+// ===== EXPORTAR A EXCEL (CSV) =====
+function exportarExcel() {
+  if (turnos.length === 0) {
+    alert("No hay turnos para exportar.");
+    return;
+  }
+  function q(v) { return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }
+  var lineas = ["Fecha;Hora;Apellido y Nombre;Edad;Sexo;DNI;Telefono;Especialidad;Profesional;Ubicacion"];
+  var orden = turnos.slice().sort(function(a, b) {
+    var ka = a.fecha + a.hora;
+    var kb = b.fecha + b.hora;
+    return ka < kb ? -1 : (ka > kb ? 1 : 0);
+  });
+  for (var i = 0; i < orden.length; i++) {
+    var t = orden[i];
+    lineas.push([q(t.fecha), q(t.hora), q(t.nombre), q(t.edad), q(t.sexo), q(t.dni), q(t.telefono),
+      q(t.especialidad), q(t.medico), q(t.ubicacion)].join(";"));
+  }
+  var blob = new Blob(["\uFEFF" + lineas.join("\n")], { type: "text/csv;charset=utf-8;" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = "turnos_consultorio.csv";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// ===== EVENTOS =====
+function iniciar() {
+  $("btn-entrar").addEventListener("click", iniciarSesion);
+  $("login-pass").addEventListener("keydown", function(e) { if (e.key === "Enter") iniciarSesion(); });
+  $("btn-salir").addEventListener("click", cerrarSesion);
+  $("btn-actualizar").addEventListener("click", cargarTodo);
+
+  $("btn-fecha").addEventListener("click", abrirCalendario);
+  $("btn-hora").addEventListener("click", abrirSelectorHora);
+  $("btn-mes-ant").addEventListener("click", function() {
+    mesVista--;
+    if (mesVista < 0) { mesVista = 11; anioVista--; }
+    dibujarCalendario();
+  });
+  $("btn-mes-sig").addEventListener("click", function() {
+    mesVista++;
+    if (mesVista > 11) { mesVista = 0; anioVista++; }
+    dibujarCalendario();
+  });
+  $("btn-cerrar-cal").addEventListener("click", function() { $("modal-cal").hidden = true; });
+  $("btn-cancelar-hora").addEventListener("click", function() { $("modal-hora").hidden = true; });
+  $("btn-aceptar-hora").addEventListener("click", aceptarHora);
+  $("modal-cal").addEventListener("click", function(e) { if (e.target === this) this.hidden = true; });
+  $("modal-hora").addEventListener("click", function(e) { if (e.target === this) this.hidden = true; });
+
+  $("btn-confirmar").addEventListener("click", confirmarTurno);
+  $("btn-excel").addEventListener("click", exportarExcel);
+
+  $("btn-add-esp").addEventListener("click", function() { agregarOpcion("especialidad", "nueva-especialidad"); });
+  $("btn-add-med").addEventListener("click", function() { agregarOpcion("medico", "nuevo-medico"); });
+  $("btn-add-ubi").addEventListener("click", function() { agregarOpcion("ubicacion", "nueva-ubicacion"); });
+
+  // Al cambiar el consultorio, se limpia la hora y se recalculan horarios y días
+  var campos = ["especialidad", "medico", "ubicacion"];
+  for (var i = 0; i < campos.length; i++) {
+    $(campos[i]).addEventListener("change", function() {
+      horaSel = "";
+      dibujarCalendario();
+      actualizarVista();
+    });
+  }
+  var textos = ["nombre", "edad", "dni", "telefono"];
+  for (var j = 0; j < textos.length; j++) {
+    $(textos[j]).addEventListener("input", actualizarVista);
+  }
+  $("sexo").addEventListener("change", actualizarVista);
+
+  // Sesión existente: entrar directo; si no, mostrar login
+  sb.auth.getSession().then(function(res) {
+    if (res.data && res.data.session) mostrarApp();
+    else mostrarLogin();
+  });
+}
+
+iniciar();
+</script>
+</body>
+</html>
